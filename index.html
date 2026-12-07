@@ -291,11 +291,16 @@ async function api(action, payload = {}){
   return j;
 }
 
+function norm(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim(); }
+function canon(raw, st){
+  const n = norm(raw), names = [st.ten1, st.ten2];
+  return names.find(x => norm(x) === n) || names.find(x => new RegExp('(^|[^a-z0-9])' + norm(x) + '([^a-z0-9]|$)').test(n)) || raw;
+}
 function normalize(d){
   const st = { ...DEFAULT_SETTINGS(), ...(d.settings || {}) };
   st.muctieu = Number(st.muctieu) || 1e9;
   const entries = (d.entries || []).map(e => { const so = Number(e.sotien) || 0;
-      return { ...e, sotien: so, loai: so < 0 ? 'chi' : 'gop', ngay: String(e.ngay).slice(0,10) }; })
+      return { ...e, nguoi: canon(e.nguoi, st), sotien: so, loai: so < 0 ? 'chi' : 'gop', ngay: String(e.ngay).slice(0,10) }; })
     .filter(e => /^\d{4}-\d{2}-\d{2}$/.test(e.ngay));
   return { settings: st, entries };
 }
@@ -379,7 +384,7 @@ function render(){
 
   // who select
   const who = $('fWho'), cur = who.value;
-  const opts = [st.ten1, st.ten2, 'Chung'];
+  const opts = [st.ten1, st.ten2];
   who.innerHTML = opts.map(o => `<option>${esc(o)}</option>`).join('');
   who.value = opts.includes(cur) ? cur : (localStorage.getItem('mt1ty-me') || st.ten1);
   if (!who.value) who.value = st.ten1;
@@ -394,7 +399,7 @@ function render(){
   $('people').innerHTML = Object.keys(gop).filter(k => opts.includes(k) || gop[k] || chi[k]).map((k, i) => {
     const net = gop[k] - (chi[k] || 0);
     const share = gopAll > 0 ? gop[k] / gopAll * 100 : 0;
-    return `<div class="person"${k === 'Chung' && !gop[k] && !chi[k] ? ' style="opacity:.6"' : ''}><div class="n">${esc(k)}</div>
+    return `<div class="person"><div class="n">${esc(k)}</div>
       <div class="row2"><span>Góp vào</span><b class="pos">${fmt(gop[k])}</b></div>
       <div class="row2"><span>Chi ra</span><b class="neg">${fmt(chi[k] || 0)}</b></div>
       <div class="row2"><span>Còn lại</span><b>${fmt(net)}</b></div>

@@ -102,6 +102,7 @@ function setCommands_() {
     { command: 'chi', description: 'Chi ra, vd /chi 200k ăn tối' },
     { command: 'tongket', description: 'Xem tiến độ hiện tại' },
     { command: 'xoa', description: 'Xoá khoản vừa nhập gần nhất' },
+    { command: 'toila', description: 'Cho bot biết bạn là ai, vd /toila Thu' },
     { command: 'huongdan', description: 'Cách dùng bot' }
   ]});
 }
@@ -154,7 +155,9 @@ function handle_(p) {
         if (idx > 0) cfg.getRange(idx + 1, 2).setValue(val); else cfg.appendRow([k, val]);
       });
     }
-    const data = { ok: true, entries: readEntries_(ent), settings: readSettings_(cfg) };
+    const settings = readSettings_(cfg);
+    const entries = readEntries_(ent).map(e => Object.assign(e, { nguoi: canon_(e.nguoi, settings) || e.nguoi }));
+    const data = { ok: true, entries: entries, settings: settings };
     if (notice && p.notify !== false) { try { notify_(notice, data, p.via); } catch (err) { console.error(err); } }
     return out_(data);
   } finally {
@@ -198,15 +201,26 @@ function processUpdate_(u) {
   const st = data.settings;
 
   if (cmd === '/start' || cmd === '/huongdan' || cmd === '/help') { reply_(chat, helpText_(st)); return; }
+  if (cmd === '/toila') {
+    const name = canon_(text.slice(cmd.length), st);
+    if (!name) { reply_(chat, 'Gõ: /toila ' + st.ten1 + '  hoặc  /toila ' + st.ten2); return; }
+    setNguoi_(m.from.id, name);
+    reply_(chat, '👍 Đã nhớ: ' + (m.from.first_name || 'bạn') + ' là ' + name + '.');
+    return;
+  }
   if (cmd === '/tongket' || cmd === '/tien') { reply_(chat, summaryText_(data).join('\n')); return; }
+  const me = who_(m.from, st);
+  const askWho = () => reply_(chat, 'Mình chưa biết ' + (m.from.first_name || 'bạn') + ' là ' + st.ten1 + ' hay ' + st.ten2 +
+                                    '. Gõ /toila ' + st.ten1 + '  hoặc  /toila ' + st.ten2 + ' rồi nhắn lại nhé.');
   if (cmd === '/xoa') {
+    if (!me) { askWho(); return; }
     const last = data.entries.slice().sort((a, b) => String(b.taoluc).localeCompare(String(a.taoluc)))[0];
     if (!last) { reply_(chat, 'Chưa có khoản nào để xoá.'); return; }
-    handle_({ action: 'delete', pin: PIN, id: last.id, via: who_(m.from, st) });   // notify_ tự báo vào nhóm
+    handle_({ action: 'delete', pin: PIN, id: last.id, via: me });   // notify_ tự báo vào nhóm
     return;
   }
 
-  // Góp/Chi: "+5tr lương", "-200k ăn tối", "/gop 5tr", "/chi 200k cafe #chung"
+  // Góp/Chi: "+5tr lương", "-200k ăn tối", "/gop 5tr", "/chi 200k cafe #Nam"
   let sign = 0, rest = text;
   if (cmd === '/gop' || cmd === '/góp') { sign = 1; rest = text.slice(cmd.length); }
   else if (cmd === '/chi')              { sign = -1; rest = text.slice(cmd.length); }
@@ -217,13 +231,10 @@ function processUpdate_(u) {
   const mm = rest.trim().match(/^([\d.,]+)\s*(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu|m|tỷ|tỉ|ty|ti)?(?=\s|$|#)(.*)$/i);
   const amount = mm ? parseMoney_(mm[1], mm[2]) : NaN;
   if (!amount) { reply_(chat, 'Không đọc được số tiền. Ví dụ: +5tr lương  hoặc  -200k ăn tối'); return; }
-  let note = (mm[3] || '').trim(), nguoi = who_(m.from, st);
-  const tag = note.match(/#(\S+)/);                         // #Nam, #chung: ghi cho người khác
-  if (tag) {
-    const t = norm_(tag[1]);
-    const hit = [st.ten1, st.ten2, 'Chung'].find(n => norm_(n) === t);
-    if (hit) { nguoi = hit; note = note.replace(tag[0], '').replace(/\s+/g, ' ').trim(); }
-  }
+  let note = (mm[3] || '').trim(), nguoi = me;
+  const tag = note.match(/#(\S+)/);                         // #Nam, #Thu: ghi cho người kia
+  if (tag && canon_(tag[1], st)) { nguoi = canon_(tag[1], st); note = note.replace(tag[0], '').replace(/\s+/g, ' ').trim(); }
+  if (!nguoi) { askWho(); return; }
   const r = JSON.parse(handle_({ action: 'add', pin: PIN, ngay: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'),
                                  nguoi: nguoi, sotien: sign * amount, ghichu: note }).getContent());
   if (!r.ok) reply_(chat, 'Lưu không được: ' + r.error);     // thành công thì notify_ đã báo vào nhóm
@@ -235,8 +246,8 @@ function helpText_(st) {
     '',
     '+5tr lương        → góp vào 5.000.000',
     '-200k ăn tối      → chi ra 200.000',
-    '+1,5tr #' + st.ten2 + '      → ghi cho ' + st.ten2,
-    '-3tr tiền nhà #chung → ghi cho Chung',
+    '+1,5tr #' + st.ten2 + '      → ghi hộ ' + st.ten2,
+    '/toila ' + st.ten1 + '       → cho bot biết bạn là ai (chỉ cần 1 lần)',
     '',
     '(Hoặc dùng lệnh /gop 5tr lương, /chi 200k ăn tối)',
     'Viết tắt: k = nghìn, tr = triệu, tỷ. Ngày ghi = hôm nay.',
@@ -250,17 +261,40 @@ function helpText_(st) {
 
 function who_(from, st) {
   const map = JSON.parse(PropertiesService.getScriptProperties().getProperty('NGUOI') || '{}');
-  if (map[from.id]) return map[from.id];
-  const n = norm_([from.first_name, from.last_name, from.username].join(' '));
-  const name = [st.ten1, st.ten2].find(x => x && new RegExp('(^|[^a-z])' + norm_(x) + '([^a-z]|$)').test(n));
-  return name || from.first_name || 'Chung';
+  if (map[from.id] && canon_(map[from.id], st)) return canon_(map[from.id], st);
+  const name = canon_([from.first_name, from.last_name, from.username].join(' '), st);
+  if (name) setNguoi_(from.id, name);                       // nhớ luôn cho lần sau
+  return name;                                              // '' = chưa biết là ai
 }
 
-/** Nếu bot nhận nhầm người (tên Telegram không chứa "Thu"/"Nam"): sửa ID rồi chạy hàm này. Xem ID trong nhật ký Executions. */
-function ganNguoi() {
-  const map = { /* '123456789': 'Thu', '987654321': 'Nam' */ };
-  PropertiesService.getScriptProperties().setProperty('NGUOI', JSON.stringify(map));
-  Logger.log('Đã lưu: ' + JSON.stringify(map));
+function setNguoi_(id, name) {
+  const props = PropertiesService.getScriptProperties();
+  const map = JSON.parse(props.getProperty('NGUOI') || '{}');
+  map[id] = name;
+  props.setProperty('NGUOI', JSON.stringify(map));
+}
+
+/** Đưa mọi kiểu viết về đúng 1 trong 2 tên ("thu", "Thu Phạm", "THU" → "Thu"); không khớp → ''. */
+function canon_(raw, st) {
+  const n = norm_(raw);
+  if (!n) return '';
+  const names = [st.ten1 || 'Thu', st.ten2 || 'Nam'];
+  return names.find(x => norm_(x) === n) ||
+         names.find(x => new RegExp('(^|[^a-z0-9])' + norm_(x) + '([^a-z0-9]|$)').test(n)) || '';
+}
+
+/** Chạy 1 lần: sửa cột "nguoi" trong Sheet về đúng tên Thu / Nam. Dòng không đoán được sẽ liệt kê trong nhật ký. */
+function chuanHoaTen() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ent = ss.getSheetByName('GiaoDich'), st = readSettings_(ss.getSheetByName('CaiDat'));
+  const v = ent.getDataRange().getValues();
+  let fixed = 0;
+  for (let i = 1; i < v.length; i++) {
+    const c = canon_(v[i][2], st);
+    if (c && c !== v[i][2]) { ent.getRange(i + 1, 3).setValue(c); fixed++; }
+    if (!c && v[i][0]) Logger.log('Dòng ' + (i + 1) + ': "' + v[i][2] + '" không rõ là ai, sửa tay trong Sheet thành ' + st.ten1 + ' hoặc ' + st.ten2);
+  }
+  Logger.log('Đã sửa ' + fixed + ' dòng.');
 }
 
 /* =================== GỬI TIN TELEGRAM =================== */

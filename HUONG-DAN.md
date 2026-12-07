@@ -49,14 +49,16 @@
 |---|---|
 | `+5tr lương` | Ghi một khoản góp 5.000.000 ₫ cho người nhắn |
 | `-200k ăn tối` | Ghi một khoản chi 200.000 ₫ cho người nhắn |
-| `+1,5tr #Nam` | Ghi khoản góp cho Nam (thêm `#Thu`, `#Nam` hoặc `#chung` để ghi cho người khác) |
+| `+1,5tr #Nam` | Ghi hộ khoản góp cho Nam (thêm `#Thu` hoặc `#Nam` để ghi cho người kia) |
+| `/toila Thu`, `/toila Nam` | Cho bot biết bạn là ai. Chỉ cần làm 1 lần, khi tên Telegram không có chữ Thu/Nam |
 | `/gop 5tr …`, `/chi 200k …` | Cách ghi khác, cho kết quả giống `+` / `-` |
 | `/tongket` | Xem tiến độ hiện tại |
 | `/xoa` | Xoá khoản vừa nhập gần nhất |
 | `/huongdan` | Xem lại cách dùng |
 
 - Ngày của khoản ghi qua bot là ngày hôm nay. Muốn đổi ngày thì xoá khoản đó và nhập lại trên web.
-- Bot tự nhận ra ai đang nhắn nếu tên Telegram có chữ "Thu" hoặc "Nam". Nếu nhận sai, mở hàm `ganNguoi`, điền ID Telegram của từng người vào rồi bấm Chạy.
+- Web và bot chỉ có hai người là **Thu** và **Nam**. Bot tự nhận ra ai đang nhắn nếu tên Telegram có chữ Thu hoặc Nam; nếu không, bot sẽ hỏi lại và bạn trả lời bằng `/toila`.
+- Nếu Sheet có dòng ghi tên lệch (như `thu`, `Thu Phạm`), chạy hàm `chuanHoaTen` một lần để sửa tất cả về đúng Thu hoặc Nam.
 - Mỗi khi có người thêm hoặc xoá khoản, dù trên web hay trong bot, nhóm đều nhận tin báo kèm tổng tiền và ngày dự kiến đạt mục tiêu.
 
 **Bot không trả lời?** Chạy hàm **`kiemTraBot`** rồi xem nhật ký. Nhật ký cho biết token đúng chưa, bot đã bật chưa, bot có đọc được tin thường không, và nhóm đã kết nối chưa.
