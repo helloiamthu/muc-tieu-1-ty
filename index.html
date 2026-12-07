@@ -293,8 +293,9 @@ async function api(action, payload = {}){
 
 function norm(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim(); }
 function canon(raw, st){
-  const n = norm(raw), names = [st.ten1, st.ten2];
-  return names.find(x => norm(x) === n) || names.find(x => new RegExp('(^|[^a-z0-9])' + norm(x) + '([^a-z0-9]|$)').test(n)) || raw;
+  const squash = x => norm(x).replace(/[^a-z0-9]+/g, ' ').replace(/([a-z])\1+/g, '$1').trim();   // "Thuuuuu 👻" → "thu"
+  const n = squash(raw), names = [st.ten1, st.ten2];
+  return names.find(x => squash(x) === n) || names.find(x => (' ' + n + ' ').includes(' ' + squash(x) + ' ')) || raw;
 }
 function normalize(d){
   const st = { ...DEFAULT_SETTINGS(), ...(d.settings || {}) };

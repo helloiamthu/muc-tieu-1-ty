@@ -276,11 +276,12 @@ function setNguoi_(id, name) {
 
 /** Đưa mọi kiểu viết về đúng 1 trong 2 tên ("thu", "Thu Phạm", "THU" → "Thu"); không khớp → ''. */
 function canon_(raw, st) {
-  const n = norm_(raw);
+  const squash = x => norm_(x).replace(/[^a-z0-9]+/g, ' ').replace(/([a-z])\1+/g, '$1').trim();   // "Thuuuuu 👻" → "thu"
+  const n = squash(raw);
   if (!n) return '';
   const names = [st.ten1 || 'Thu', st.ten2 || 'Nam'];
-  return names.find(x => norm_(x) === n) ||
-         names.find(x => new RegExp('(^|[^a-z0-9])' + norm_(x) + '([^a-z0-9]|$)').test(n)) || '';
+  return names.find(x => squash(x) === n) ||
+         names.find(x => (' ' + n + ' ').indexOf(' ' + squash(x) + ' ') >= 0) || '';
 }
 
 /** Chạy 1 lần: sửa cột "nguoi" trong Sheet về đúng tên Thu / Nam. Dòng không đoán được sẽ liệt kê trong nhật ký. */
@@ -401,9 +402,9 @@ function readEntries_(sh) {
 }
 
 function readSettings_(sh) {
-  const o = {};
+  const o = { ten1: 'Thu', ten2: 'Nam', muctieu: 1e9 };   // mặc định khi Sheet chưa lưu cài đặt
   sh.getDataRange().getValues().slice(1).forEach(r => {
-    if (r[0]) o[r[0]] = (r[0] === 'batdau' || r[0] === 'ketthuc') ? dateStr_(r[1]) : r[1];
+    if (r[0] && r[1] !== '') o[r[0]] = (r[0] === 'batdau' || r[0] === 'ketthuc') ? dateStr_(r[1]) : r[1];
   });
   return o;
 }
