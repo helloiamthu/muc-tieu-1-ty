@@ -24,15 +24,26 @@ function kiemTra() {
 
 /** Bước 1 Telegram: nhắn 1 tin bất kỳ vào nhóm/bot rồi chạy hàm này để thấy CHAT_ID. */
 function layChatId() {
-  if (!TELEGRAM_TOKEN) { Logger.log('Chưa điền TELEGRAM_TOKEN'); return; }
-  const r = JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_TOKEN + '/getUpdates',
-                                         { muteHttpExceptions: true }).getContentText());
+  if (!TELEGRAM_TOKEN) { Logger.log('Chưa điền TELEGRAM_TOKEN (nhớ bấm Lưu trước khi Chạy)'); return; }
+  const base = 'https://api.telegram.org/bot' + TELEGRAM_TOKEN.trim();
+  const me = JSON.parse(UrlFetchApp.fetch(base + '/getMe', { muteHttpExceptions: true }).getContentText());
+  if (!me.ok) { Logger.log('TOKEN SAI: Telegram báo "' + me.description + '". Chép lại token từ BotFather.'); return; }
+  Logger.log('Token đúng, bot là @' + me.result.username);
+  const wh = JSON.parse(UrlFetchApp.fetch(base + '/getWebhookInfo', { muteHttpExceptions: true }).getContentText());
+  if (wh.ok && wh.result.url) {   // có webhook thì getUpdates luôn rỗng → gỡ đi
+    UrlFetchApp.fetch(base + '/deleteWebhook', { muteHttpExceptions: true });
+    Logger.log('Đã gỡ webhook cũ. Nhắn lại 1 tin vào nhóm rồi chạy lại hàm này.');
+  }
+  const r = JSON.parse(UrlFetchApp.fetch(base + '/getUpdates', { muteHttpExceptions: true }).getContentText());
+  if (!r.ok) { Logger.log('Lỗi getUpdates: ' + r.description); return; }
+  Logger.log('Số tin bot nhận được: ' + r.result.length);
   const seen = {};
   (r.result || []).forEach(u => {
     const c = (u.message || u.my_chat_member || u.channel_post || {}).chat;
     if (c && !seen[c.id]) { seen[c.id] = 1; Logger.log('CHAT_ID = ' + c.id + '   (' + (c.title || c.first_name || '') + ', ' + c.type + ')'); }
   });
-  if (!Object.keys(seen).length) Logger.log('Chưa thấy tin nhắn nào. Nhắn 1 tin vào nhóm có bot (hoặc nhắn thẳng cho bot) rồi chạy lại.');
+  if (!Object.keys(seen).length) Logger.log('Chưa thấy tin nhắn nào. Trong nhóm gõ /start@' + me.result.username +
+    ' (hoặc xoá bot khỏi nhóm rồi thêm lại), đợi vài giây rồi chạy lại hàm này.');
 }
 
 /** Bước 2 Telegram: gửi thử 1 tin. */
