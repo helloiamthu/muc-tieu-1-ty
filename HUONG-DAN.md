@@ -24,29 +24,40 @@
 ## 3. Cập nhật code Apps Script (khi có bản mới)
 
 1. Chép lại toàn bộ `apps-script.gs` và dán đè code cũ.
-2. **Điền lại PIN** (và TOKEN, CHAT_ID của Telegram nếu đã có), vì code trên GitHub để trống các giá trị này.
+2. **Điền lại PIN, TELEGRAM_TOKEN, WEBAPP_URL**, vì code trên GitHub để trống các giá trị này. Chỉ điền trong Apps Script, **không sửa trên GitHub**.
 3. Chọn hàm `kiemTra` rồi bấm **Chạy**. Nếu Google xin thêm quyền thì bấm cho phép.
 4. Vào **Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản mới → Triển khai**.
 
-## 4. Thông báo Telegram khi có khoản góp/chi
+## 4. Bot Telegram: báo tin và nhập Góp/Chi ngay trong nhóm
 
-1. Trên Telegram, nhắn cho **@BotFather**, gõ `/newbot` và đặt tên cho bot (vd `ThuNam Muc Tieu`). Username của bot phải kết thúc bằng `bot`. BotFather sẽ gửi lại một **token** có dạng `7123456789:AAH...`.
-2. Tạo **nhóm Telegram** gồm Thu và Nam, rồi thêm bot vừa tạo vào nhóm. Sau đó nhắn một tin bất kỳ trong nhóm, ví dụ `hello`.
-3. Trong Apps Script, dán token vào `TELEGRAM_TOKEN`, bấm **Lưu**. Chọn hàm **`layChatId`** rồi bấm **Chạy**. Phần nhật ký sẽ hiện `CHAT_ID = -100...`; chép số đó, kể cả dấu `-`, vào `TELEGRAM_CHAT_ID`.
-   - Nếu nhật ký báo chưa thấy tin nhắn: nhắn thêm một tin trong nhóm rồi chạy lại hàm.
-4. Chọn hàm **`guiThuTelegram`** rồi bấm **Chạy**. Nhóm sẽ nhận được tin "Kết nối thông báo thành công".
-5. **Triển khai phiên bản mới** như bước 4 ở mục 3.
+**Cài đặt (làm 1 lần):**
 
-Từ đó, mỗi khi ai thêm hoặc xoá một khoản, nhóm sẽ nhận tin có dạng:
+1. Nhắn **@BotFather**, gõ `/newbot` để tạo bot và nhận **token**. Nếu đã có bot thì dùng `/revoke` để lấy token mới.
+2. Vẫn trong cuộc trò chuyện với @BotFather, gõ `/setprivacy`, chọn bot của bạn, rồi chọn **Disable**. Bước này cho phép bot đọc tin thường như `+5tr`. Nếu bỏ qua, bot chỉ đọc được các lệnh bắt đầu bằng `/`.
+3. Tạo nhóm Telegram gồm Thu và Nam, rồi **thêm bot vào nhóm**. Nếu bot đã có trong nhóm từ trước bước 2, hãy xoá bot ra rồi thêm lại.
+4. Trong Apps Script:
+   - Điền `PIN`, `TELEGRAM_TOKEN`, và `WEBAPP_URL` (link `/exec`). Để trống `TELEGRAM_CHAT_ID`. Bấm **Lưu**.
+   - Vào **Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản mới → Triển khai**.
+   - Ở ô chọn hàm, chọn **`caiWebhook`** rồi bấm **Chạy**. Nhật ký phải hiện `OK, bot … đã nối với Apps Script`.
+5. Trong nhóm Telegram, gõ `/ketnoi <mã PIN>`, ví dụ `/ketnoi 2468`. Bot trả lời "Đã kết nối nhóm này" là xong.
 
-```
-💚 Thu góp 5.000.000 ₫
-📝 Lương T12
+**Cách dùng trong nhóm:**
 
-💰 Tổng hiện có: 125.000.000 ₫ / 1.000.000.000 ₫ (12,5%)
-🎯 Còn thiếu: 875.000.000 ₫
-📅 Dự kiến đạt: 15/03/2028 (sớm hơn hạn ~9 tháng)
-```
+| Gõ | Kết quả |
+|---|---|
+| `+5tr lương` | Ghi một khoản góp 5.000.000 ₫ cho người nhắn |
+| `-200k ăn tối` | Ghi một khoản chi 200.000 ₫ cho người nhắn |
+| `+1,5tr #Nam` | Ghi khoản góp cho Nam (thêm `#Thu`, `#Nam` hoặc `#chung` để ghi cho người khác) |
+| `/gop 5tr …`, `/chi 200k …` | Cách ghi khác, cho kết quả giống `+` / `-` |
+| `/tongket` | Xem tiến độ hiện tại |
+| `/xoa` | Xoá khoản vừa nhập gần nhất |
+| `/huongdan` | Xem lại cách dùng |
+
+- Ngày của khoản ghi qua bot là ngày hôm nay. Muốn đổi ngày thì xoá khoản đó và nhập lại trên web.
+- Bot tự nhận ra ai đang nhắn nếu tên Telegram có chữ "Thu" hoặc "Nam". Nếu nhận sai, mở hàm `ganNguoi`, điền ID Telegram của từng người vào rồi bấm Chạy.
+- Mỗi khi có người thêm hoặc xoá khoản, dù trên web hay trong bot, nhóm đều nhận tin báo kèm tổng tiền và ngày dự kiến đạt mục tiêu.
+
+**Bot không trả lời?** Chạy hàm **`kiemTraBot`** rồi xem nhật ký. Nhật ký cho biết token đúng chưa, đã cài webhook chưa, bot có đọc được tin thường không, và nhóm đã kết nối chưa.
 
 > Messenger không làm được kiểu này: muốn bot gửi tin trên Messenger thì phải có Trang Facebook và app được Meta duyệt.
 

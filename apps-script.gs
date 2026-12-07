@@ -1,55 +1,73 @@
 /**
  * Backend cho web "Mục tiêu của Thu và Nam": dán toàn bộ file này vào Apps Script của Google Sheet.
  * Xem HUONG-DAN.md để biết cách cài.
+ *
+ * ⚠ CHỈ điền PIN / token trong trình soạn Apps Script. KHÔNG sửa các dòng này trên GitHub (repo công khai).
  */
 const PIN = '2468';            // ĐỔI mã này, rồi nhập đúng mã này trong Cài đặt của web
 
-// Thông báo Telegram (để trống = không gửi). Cách lấy: xem mục 4 trong HUONG-DAN.md
+// Telegram (để trống = tắt). Cách lấy: xem mục 4 trong HUONG-DAN.md
 const TELEGRAM_TOKEN   = '';   // vd '7123456789:AAH...'
-const TELEGRAM_CHAT_ID = '';   // vd '-1001234567890' (nhóm) hoặc '123456789' (cá nhân)
+const TELEGRAM_CHAT_ID = '';   // có thể để trống: gõ  /ketnoi <PIN>  trong nhóm là bot tự nhớ
+const WEBAPP_URL = '';         // link Apps Script kết thúc bằng /exec (dùng cho hàm caiWebhook)
 const WEB_URL = 'https://helloiamthu.github.io/muc-tieu-1-ty/';
+const TZ = 'Asia/Ho_Chi_Minh';
 
 function doGet(e)  { return handle_((e && e.parameter) || {}); }
 function doPost(e) {
+  if (e && e.parameter && e.parameter.tg) {             // tin nhắn từ Telegram (webhook)
+    try { telegramUpdate_(e); } catch (err) { console.error(err); }
+    return ContentService.createTextOutput('ok');
+  }
   let p = {};
   try { p = JSON.parse(e.postData.contents); } catch (_) {}
   return handle_(p);
 }
 
-/** Chọn hàm này rồi bấm "Chạy" để cấp quyền + tạo sẵn 2 tab GiaoDich, CaiDat. */
+/* =================== HÀM CHẠY TAY TRONG TRÌNH SOẠN =================== */
+
+/** Chạy để cấp quyền + tạo sẵn 2 tab GiaoDich, CaiDat. */
 function kiemTra() {
   const kq = JSON.parse(handle_({ action: 'list', pin: PIN }).getContent());
   Logger.log(kq.ok ? 'OK, có ' + kq.entries.length + ' khoản trong Sheet' : 'Lỗi: ' + kq.error);
 }
 
-/** Bước 1 Telegram: nhắn 1 tin bất kỳ vào nhóm/bot rồi chạy hàm này để thấy CHAT_ID. */
-function layChatId() {
+/** Chạy SAU khi đã Triển khai phiên bản mới: nối bot với Apps Script để nhập Góp/Chi từ Telegram. */
+function caiWebhook() {
   if (!TELEGRAM_TOKEN) { Logger.log('Chưa điền TELEGRAM_TOKEN (nhớ bấm Lưu trước khi Chạy)'); return; }
-  const base = 'https://api.telegram.org/bot' + TELEGRAM_TOKEN.trim();
-  const me = JSON.parse(UrlFetchApp.fetch(base + '/getMe', { muteHttpExceptions: true }).getContentText());
-  if (!me.ok) { Logger.log('TOKEN SAI: Telegram báo "' + me.description + '". Chép lại token từ BotFather.'); return; }
-  Logger.log('Token đúng, bot là @' + me.result.username);
-  const wh = JSON.parse(UrlFetchApp.fetch(base + '/getWebhookInfo', { muteHttpExceptions: true }).getContentText());
-  if (wh.ok && wh.result.url) {   // có webhook thì getUpdates luôn rỗng → gỡ đi
-    UrlFetchApp.fetch(base + '/deleteWebhook', { muteHttpExceptions: true });
-    Logger.log('Đã gỡ webhook cũ. Nhắn lại 1 tin vào nhóm rồi chạy lại hàm này.');
-  }
-  const r = JSON.parse(UrlFetchApp.fetch(base + '/getUpdates', { muteHttpExceptions: true }).getContentText());
-  if (!r.ok) { Logger.log('Lỗi getUpdates: ' + r.description); return; }
-  Logger.log('Số tin bot nhận được: ' + r.result.length);
-  const seen = {};
-  (r.result || []).forEach(u => {
-    const c = (u.message || u.my_chat_member || u.channel_post || {}).chat;
-    if (c && !seen[c.id]) { seen[c.id] = 1; Logger.log('CHAT_ID = ' + c.id + '   (' + (c.title || c.first_name || '') + ', ' + c.type + ')'); }
-  });
-  if (!Object.keys(seen).length) Logger.log('Chưa thấy tin nhắn nào. Trong nhóm gõ /start@' + me.result.username +
-    ' (hoặc xoá bot khỏi nhóm rồi thêm lại), đợi vài giây rồi chạy lại hàm này.');
+  const me = tg_('getMe', {});
+  if (!me.ok) { Logger.log('TOKEN SAI: ' + me.description + '. Chép lại token từ BotFather.'); return; }
+  let url = (WEBAPP_URL || ScriptApp.getService().getUrl() || '').trim();
+  if (!/\/exec$/.test(url)) { Logger.log('Chưa có link /exec. Dán link Ứng dụng web (kết thúc bằng /exec) vào WEBAPP_URL, Lưu, rồi chạy lại.'); return; }
+  const r = tg_('setWebhook', { url: url + '?tg=' + encodeURIComponent(PIN), allowed_updates: ['message'], drop_pending_updates: true });
+  tg_('setMyCommands', { commands: [
+    { command: 'gop', description: 'Góp vào, vd /gop 5tr lương' },
+    { command: 'chi', description: 'Chi ra, vd /chi 200k ăn tối' },
+    { command: 'tongket', description: 'Xem tiến độ hiện tại' },
+    { command: 'xoa', description: 'Xoá khoản vừa nhập gần nhất' },
+    { command: 'huongdan', description: 'Cách dùng bot' }
+  ]});
+  Logger.log(r.ok ? 'OK, bot @' + me.result.username + ' đã nối với Apps Script. Vào nhóm gõ: /ketnoi ' + PIN
+                  : 'Lỗi setWebhook: ' + r.description);
 }
 
-/** Bước 2 Telegram: gửi thử 1 tin. */
-function guiThuTelegram() {
-  Logger.log(sendTelegram_('✅ Kết nối thông báo thành công! Từ giờ mỗi khoản góp/chi sẽ báo vào đây.') ? 'Đã gửi' : 'Gửi không được, kiểm tra TOKEN/CHAT_ID');
+/** Kiểm tra trạng thái bot nếu nhắn mà không thấy trả lời. */
+function kiemTraBot() {
+  const me = tg_('getMe', {});
+  if (!me.ok) { Logger.log('TOKEN SAI: ' + me.description); return; }
+  const w = tg_('getWebhookInfo', {}).result || {};
+  Logger.log('Bot: @' + me.result.username + ' | đọc được mọi tin trong nhóm: ' + (me.result.can_read_all_group_messages ? 'CÓ' : 'KHÔNG (chỉ đọc lệnh /...)'));
+  Logger.log('Webhook: ' + (w.url ? 'đã cài' : 'CHƯA cài, chạy caiWebhook') + ' | tin đang chờ: ' + (w.pending_update_count || 0) +
+             (w.last_error_message ? ' | lỗi gần nhất: ' + w.last_error_message : ''));
+  Logger.log('Nhóm đã kết nối: ' + (chatId_() || 'CHƯA, gõ /ketnoi <PIN> trong nhóm'));
 }
+
+/** Gửi thử 1 tin vào nhóm. */
+function guiThuTelegram() {
+  Logger.log(sendTelegram_('✅ Kết nối thông báo thành công!') ? 'Đã gửi' : 'Gửi không được: kiểm tra token / nhóm đã /ketnoi chưa');
+}
+
+/* =================== WEB API =================== */
 
 function handle_(p) {
   if (String(p.pin || '') !== PIN) return out_({ ok: false, error: 'Sai mã PIN' });
@@ -87,42 +105,146 @@ function handle_(p) {
       });
     }
     const data = { ok: true, entries: readEntries_(ent), settings: readSettings_(cfg) };
-    if (notice) { try { notify_(notice, data); } catch (err) { console.error(err); } }   // lỗi gửi tin không làm hỏng việc lưu
+    if (notice && p.notify !== false) { try { notify_(notice, data, p.via); } catch (err) { console.error(err); } }
     return out_(data);
   } finally {
     lock.releaseLock();
   }
 }
 
-/* ---------- Telegram ---------- */
-function notify_(n, data) {
-  if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) return;
-  const st = data.settings, goal = Number(st.muctieu) || 1e9;
-  const total = data.entries.reduce((a, e) => a + e.sotien, 0);
+/* =================== NHẬN TIN TỪ TELEGRAM =================== */
+
+function telegramUpdate_(e) {
+  if (e.parameter.tg !== PIN) return;                       // không đúng link webhook đã cài
+  const u = JSON.parse(e.postData.contents);
+  // Apps Script trả 302 nên Telegram có thể gửi lại cùng 1 tin → bỏ qua tin đã xử lý
+  const cache = CacheService.getScriptCache(), key = 'tg' + u.update_id;
+  if (cache.get(key)) return;
+  cache.put(key, '1', 21600);
+  const m = u.message;
+  if (!m || !m.text) return;
+  const chat = String(m.chat.id);
+  let text = m.text.trim().replace(/^(\/\w+)@\w+/, '$1');     // /gop@ten_bot → /gop
+  const cmd = (text.match(/^\/\w+/) || [''])[0].toLowerCase();
+
+  if (cmd === '/ketnoi') {
+    if (text.split(/\s+/)[1] !== PIN) { reply_(chat, 'Sai mã PIN. Gõ: /ketnoi <mã PIN>'); return; }
+    PropertiesService.getScriptProperties().setProperty('CHAT_ID', chat);
+    reply_(chat, '✅ Đã kết nối nhóm này (CHAT_ID ' + chat + ').\nTừ giờ nhắn ở đây để ghi Góp/Chi, gõ /huongdan để xem cách dùng.');
+    return;
+  }
+  if (chat !== chatId_()) {                                  // chỉ nhận lệnh từ nhóm đã kết nối
+    if (cmd) reply_(chat, 'Bot chưa kết nối với cuộc trò chuyện này. Gõ /ketnoi <mã PIN> để kết nối.');
+    return;
+  }
+
+  const data = JSON.parse(handle_({ action: 'list', pin: PIN }).getContent());
+  const st = data.settings;
+
+  if (cmd === '/start' || cmd === '/huongdan' || cmd === '/help') { reply_(chat, helpText_(st)); return; }
+  if (cmd === '/tongket' || cmd === '/tien') { reply_(chat, summaryText_(data).join('\n')); return; }
+  if (cmd === '/xoa') {
+    const last = data.entries.slice().sort((a, b) => String(b.taoluc).localeCompare(String(a.taoluc)))[0];
+    if (!last) { reply_(chat, 'Chưa có khoản nào để xoá.'); return; }
+    handle_({ action: 'delete', pin: PIN, id: last.id, via: who_(m.from, st) });   // notify_ tự báo vào nhóm
+    return;
+  }
+
+  // Góp/Chi: "+5tr lương", "-200k ăn tối", "/gop 5tr", "/chi 200k cafe #chung"
+  let sign = 0, rest = text;
+  if (cmd === '/gop' || cmd === '/góp') { sign = 1; rest = text.slice(cmd.length); }
+  else if (cmd === '/chi')              { sign = -1; rest = text.slice(cmd.length); }
+  else if (/^\+/.test(text))            { sign = 1; rest = text.slice(1); }
+  else if (/^[-−]/.test(text))          { sign = -1; rest = text.slice(1); }
+  if (!sign) { if (cmd) reply_(chat, 'Không hiểu lệnh này. Gõ /huongdan để xem cách dùng.'); return; }
+
+  const mm = rest.trim().match(/^([\d.,]+)\s*(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu|m|tỷ|tỉ|ty|ti)?(?=\s|$|#)(.*)$/i);
+  const amount = mm ? parseMoney_(mm[1], mm[2]) : NaN;
+  if (!amount) { reply_(chat, 'Không đọc được số tiền. Ví dụ: +5tr lương  hoặc  -200k ăn tối'); return; }
+  let note = (mm[3] || '').trim(), nguoi = who_(m.from, st);
+  const tag = note.match(/#(\S+)/);                         // #Nam, #chung: ghi cho người khác
+  if (tag) {
+    const t = norm_(tag[1]);
+    const hit = [st.ten1, st.ten2, 'Chung'].find(n => norm_(n) === t);
+    if (hit) { nguoi = hit; note = note.replace(tag[0], '').replace(/\s+/g, ' ').trim(); }
+  }
+  const r = JSON.parse(handle_({ action: 'add', pin: PIN, ngay: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'),
+                                 nguoi: nguoi, sotien: sign * amount, ghichu: note }).getContent());
+  if (!r.ok) reply_(chat, 'Lưu không được: ' + r.error);     // thành công thì notify_ đã báo vào nhóm
+}
+
+function helpText_(st) {
+  return [
+    '📒 Cách ghi vào sổ mục tiêu:',
+    '',
+    '+5tr lương        → góp vào 5.000.000',
+    '-200k ăn tối      → chi ra 200.000',
+    '+1,5tr #' + st.ten2 + '      → ghi cho ' + st.ten2,
+    '-3tr tiền nhà #chung → ghi cho Chung',
+    '',
+    '(Hoặc dùng lệnh /gop 5tr lương, /chi 200k ăn tối)',
+    'Viết tắt: k = nghìn, tr = triệu, tỷ. Ngày ghi = hôm nay.',
+    '',
+    '/tongket: xem tiến độ',
+    '/xoa: xoá khoản vừa nhập gần nhất',
+    '',
+    'Sửa ngày / xem chi tiết: ' + WEB_URL
+  ].join('\n');
+}
+
+function who_(from, st) {
+  const map = JSON.parse(PropertiesService.getScriptProperties().getProperty('NGUOI') || '{}');
+  if (map[from.id]) return map[from.id];
+  const n = norm_([from.first_name, from.last_name, from.username].join(' '));
+  const name = [st.ten1, st.ten2].find(x => x && new RegExp('(^|[^a-z])' + norm_(x) + '([^a-z]|$)').test(n));
+  return name || from.first_name || 'Chung';
+}
+
+/** Nếu bot nhận nhầm người (tên Telegram không chứa "Thu"/"Nam"): sửa ID rồi chạy hàm này. Xem ID trong nhật ký Executions. */
+function ganNguoi() {
+  const map = { /* '123456789': 'Thu', '987654321': 'Nam' */ };
+  PropertiesService.getScriptProperties().setProperty('NGUOI', JSON.stringify(map));
+  Logger.log('Đã lưu: ' + JSON.stringify(map));
+}
+
+/* =================== GỬI TIN TELEGRAM =================== */
+
+function notify_(n, data, via) {
+  if (!TELEGRAM_TOKEN || !chatId_()) return;
   const r = n.row, isChi = r.sotien < 0;
   const head = n.kind === 'delete'
-    ? '🗑 Đã xoá khoản ' + (isChi ? 'chi ' : 'góp ') + money_(Math.abs(r.sotien)) + ' của ' + r.nguoi + ' (ngày ' + vn_(r.ngay) + ')'
+    ? '🗑 ' + (via ? via + ' đã xoá' : 'Đã xoá') + ' khoản ' + (isChi ? 'chi ' : 'góp ') + money_(Math.abs(r.sotien)) + ' của ' + r.nguoi +
+      ' (ngày ' + vn_(r.ngay) + (r.ghichu ? ', ' + r.ghichu : '') + ')'
     : (isChi ? '🔻 ' + r.nguoi + ' chi ' : '💚 ' + r.nguoi + ' góp ') + money_(Math.abs(r.sotien)) + (r.ghichu ? '\n📝 ' + r.ghichu : '');
-  const pct = Math.round(total / goal * 1000) / 10;
-  const lines = [head, '', '💰 Tổng hiện có: ' + money_(total) + ' / ' + money_(goal) + ' (' + String(pct).replace('.', ',') + '%)'];
+  sendTelegram_([head, ''].concat(summaryText_(data)).join('\n'));
+}
+
+function summaryText_(data) {
+  const st = data.settings, goal = Number(st.muctieu) || 1e9;
+  const total = data.entries.reduce((a, e) => a + e.sotien, 0);
+  const mKey = Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  let gop = 0, chi = 0;
+  data.entries.forEach(e => { if (String(e.ngay).slice(0, 7) === mKey) { if (e.sotien > 0) gop += e.sotien; else chi -= e.sotien; } });
+  const pct = String(Math.round(total / goal * 1000) / 10).replace('.', ',');
+  const lines = ['💰 Tổng hiện có: ' + money_(total) + ' / ' + money_(goal) + ' (' + pct + '%)'];
   if (total < goal) {
     lines.push('🎯 Còn thiếu: ' + money_(goal - total));
     const eta = eta_(st, total);
     if (eta) lines.push('📅 Dự kiến đạt: ' + eta);
   } else lines.push('🎉 ĐÃ ĐẠT MỤC TIÊU!');
+  lines.push('🗓 Tháng này: góp ' + money_(gop) + ', chi ' + money_(chi));
   lines.push('', WEB_URL);
-  sendTelegram_(lines.join('\n'));
+  return lines;
 }
 
 function eta_(st, total) {
   if (total <= 0 || !st.batdau) return '';
-  const tz = Session.getScriptTimeZone();
-  const today = new Date(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd') + 'T00:00:00');
+  const today = new Date(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd') + 'T00:00:00');
   const start = new Date(st.batdau + 'T00:00:00');
   const elapsed = Math.max(0, (today - start) / 864e5) + 1;
   const goal = Number(st.muctieu) || 1e9;
   const eta = new Date(today.getTime() + Math.ceil((goal - total) / (total / elapsed)) * 864e5);
-  let s = Utilities.formatDate(eta, tz, 'dd/MM/yyyy');
+  let s = Utilities.formatDate(eta, TZ, 'dd/MM/yyyy');
   if (st.ketthuc) {
     const diff = Math.round((new Date(st.ketthuc + 'T00:00:00') - eta) / 864e5 / 30.4375);
     s += diff > 0 ? ' (sớm hơn hạn ~' + diff + ' tháng)' : diff < 0 ? ' (trễ hạn ~' + (-diff) + ' tháng)' : ' (đúng hạn)';
@@ -130,20 +252,49 @@ function eta_(st, total) {
   return s;
 }
 
-function sendTelegram_(text) {
-  if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) return false;
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_TOKEN + '/sendMessage', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: text, disable_web_page_preview: true })
-  });
-  if (res.getResponseCode() !== 200) console.error('Telegram: ' + res.getContentText());
-  return res.getResponseCode() === 200;
+function chatId_() {
+  return String(TELEGRAM_CHAT_ID || PropertiesService.getScriptProperties().getProperty('CHAT_ID') || '');
 }
 
-function money_(n) { return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₫'; }
+function sendTelegram_(text) {
+  if (!TELEGRAM_TOKEN || !chatId_()) return false;
+  return reply_(chatId_(), text);
+}
+
+function reply_(chat, text) {
+  const r = tg_('sendMessage', { chat_id: chat, text: text, disable_web_page_preview: true });
+  if (!r.ok) console.error('Telegram: ' + r.description);
+  return r.ok;
+}
+
+function tg_(method, payload) {
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_TOKEN.trim() + '/' + method, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify(payload)
+  });
+  try { return JSON.parse(res.getContentText()); } catch (_) { return { ok: false, description: 'HTTP ' + res.getResponseCode() }; }
+}
+
+/* =================== TIỆN ÍCH =================== */
+
+function parseMoney_(num, unit) {
+  let v;
+  if (unit) {
+    v = parseFloat(num.replace(',', '.'));
+    const u = norm_(unit);
+    v *= /^(k|ng)/.test(u) ? 1e3 : /^(tr|m)/.test(u) ? 1e6 : 1e9;
+  } else v = parseFloat(num.replace(/[.,]/g, ''));
+  return isFinite(v) && v > 0 ? Math.round(v) : NaN;
+}
+
+function norm_(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase().trim();
+}
+
+function money_(n) { return (n < 0 ? '-' : '') + Math.round(Math.abs(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₫'; }
 function vn_(ymd) { const p = String(ymd).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
 
-/* ---------- Sheet ---------- */
+/* =================== SHEET =================== */
+
 function sheet_(ss, name, header) {
   let sh = ss.getSheetByName(name);
   if (!sh) { sh = ss.insertSheet(name); sh.appendRow(header); sh.setFrozenRows(1); }
@@ -169,7 +320,7 @@ function readSettings_(sh) {
 
 // nếu ai đó sửa tay trong Sheet thành ô ngày thật thì vẫn đọc đúng
 function dateStr_(x) {
-  if (x instanceof Date) return Utilities.formatDate(x, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (x instanceof Date) return Utilities.formatDate(x, TZ, 'yyyy-MM-dd');
   return String(x).slice(0, 10);
 }
 
