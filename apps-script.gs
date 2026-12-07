@@ -2,7 +2,7 @@
  * Backend cho web "Mục tiêu của Thu và Nam": dán toàn bộ file này vào Apps Script của Google Sheet.
  * Xem HUONG-DAN.md để biết cách cài.
  */
-const PIN = '2468';            // ĐỔI mã này, rồi nhập đúng mã này trong Cài đặt của web
+const PIN = '771511';            // ĐỔI mã này, rồi nhập đúng mã này trong Cài đặt của web
 
 // Thông báo Telegram (để trống = không gửi). Cách lấy: xem mục 4 trong HUONG-DAN.md
 const TELEGRAM_TOKEN   = '';   // vd '7123456789:AAH...'
