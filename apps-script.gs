@@ -4,11 +4,17 @@
  */
 const PIN = '2468';   // ĐỔI mã này, rồi nhập đúng mã này trong Cài đặt của web
 
-function doGet(e)  { return handle_(e.parameter || {}); }
+function doGet(e)  { return handle_((e && e.parameter) || {}); }
 function doPost(e) {
   let p = {};
   try { p = JSON.parse(e.postData.contents); } catch (_) {}
   return handle_(p);
+}
+
+/** Chọn hàm này rồi bấm "Chạy" để cấp quyền + tạo sẵn 2 tab GiaoDich, CaiDat. */
+function kiemTra() {
+  const kq = JSON.parse(handle_({ action: 'list', pin: PIN }).getContent());
+  Logger.log(kq.ok ? 'OK — có ' + kq.entries.length + ' khoản trong Sheet' : 'Lỗi: ' + kq.error);
 }
 
 function handle_(p) {

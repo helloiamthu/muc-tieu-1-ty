@@ -6,6 +6,7 @@
 2. Chọn menu **Tiện ích mở rộng → Apps Script**.
 3. Xoá hết code mẫu, dán toàn bộ nội dung file `apps-script.gs`.
 4. Sửa dòng `const PIN = '2468';` thành mã riêng của hai bạn, rồi bấm **Lưu**.
+   - Muốn chạy thử thì ở ô chọn hàm trên thanh công cụ, chọn **`kiemTra`** rồi bấm **Chạy**. Không chọn `doGet`, vì hàm này chỉ chạy được khi có người mở link web. Nếu chạy ổn, phần nhật ký hiện `OK` và Sheet có thêm 2 tab.
 5. Bấm **Triển khai → Tùy chọn triển khai mới**:
    - Bấm biểu tượng bánh răng và chọn loại **Ứng dụng web**.
    - **Thực thi với tư cách:** Tôi.
