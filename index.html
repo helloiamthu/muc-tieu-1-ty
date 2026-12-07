@@ -196,6 +196,8 @@
 </dialog>
 
 <script>
+// Link Apps Script (/exec) dùng chung: có link này thì ai mở web cũng xem được ngay, nhập/xoá vẫn hỏi PIN.
+const PUBLIC_URL = '';
 const DAY = 864e5, MONTH_DAYS = 30.4375;
 const LS_CONN = 'mt1ty-conn', LS_DEMO = 'mt1ty-demo';
 const $ = id => document.getElementById(id);
@@ -247,6 +249,8 @@ const today0 = () => { const t = new Date(); return new Date(t.getFullYear(), t.
 const DEFAULT_SETTINGS = () => ({ muctieu: 1e9, batdau: ymd(today0()), ketthuc: ymd(addYears(today0(), 2)), ten1: 'Thu', ten2: 'Nam' });
 let S = { settings: DEFAULT_SETTINGS(), entries: [] };
 let conn = JSON.parse(localStorage.getItem(LS_CONN) || 'null'); // {url, pin}
+if ((!conn || !conn.url) && PUBLIC_URL) conn = { url: PUBLIC_URL, pin: (conn && conn.pin) || '' };
+function saveConn(){ localStorage.setItem(LS_CONN, JSON.stringify(conn)); }
 
 // link chia sẻ: #u=<url>&p=<pin>
 (function readHash(){
@@ -270,12 +274,20 @@ async function api(action, payload = {}){
     demoSave(d);
     return d;
   }
+  if (action !== 'list' && !conn.pin){
+    const p = prompt('Nhập mã PIN để lưu thay đổi (chỉ hỏi 1 lần trên máy này):');
+    if (!p || !p.trim()) throw new Error('Chưa nhập PIN');
+    conn.pin = p.trim(); saveConn();
+  }
   const body = JSON.stringify({ action, pin: conn.pin, ...payload });
   const res = action === 'list'
-    ? await fetch(conn.url + '?action=list&pin=' + encodeURIComponent(conn.pin))
+    ? await fetch(conn.url + '?action=list&pin=' + encodeURIComponent(conn.pin || ''))
     : await fetch(conn.url, { method: 'POST', body }); // text/plain → không bị CORS preflight
   const j = await res.json();
-  if (!j.ok) throw new Error(j.error || 'Lỗi máy chủ');
+  if (!j.ok){
+    if (j.error === 'Sai mã PIN'){ conn.pin = ''; saveConn(); throw new Error('Sai mã PIN, bấm lại để nhập lại'); }
+    throw new Error(j.error || 'Lỗi máy chủ');
+  }
   return j;
 }
 
@@ -534,8 +546,8 @@ $('dlgSettings').addEventListener('close', async () => {
   if ($('dlgSettings').returnValue !== 'save') return;
   const url = $('sUrl').value.trim(), pin = $('sPin').value.trim();
   const connChanged = (url || '') !== (conn?.url || '') || pin !== (conn?.pin || '');
-  conn = url ? { url, pin } : null;
-  if (conn) localStorage.setItem(LS_CONN, JSON.stringify(conn)); else localStorage.removeItem(LS_CONN);
+  conn = url ? { url, pin } : (PUBLIC_URL ? { url: PUBLIC_URL, pin } : null);
+  if (conn) saveConn(); else localStorage.removeItem(LS_CONN);
   const goal = parseMoney($('sGoal').value);
   const newSt = {
     muctieu: isNaN(goal) || goal <= 0 ? S.settings.muctieu : goal,
@@ -552,9 +564,11 @@ $('dlgSettings').addEventListener('close', async () => {
 
 $('btnShare').addEventListener('click', async () => {
   const base = location.origin + location.pathname;
-  const link = isDemo() ? base : base + '#u=' + encodeURIComponent(conn.url) + '&p=' + encodeURIComponent(conn.pin);
+  const pub = !isDemo() && conn.url === PUBLIC_URL;
+  const link = isDemo() || pub ? base : base + '#u=' + encodeURIComponent(conn.url) + '&p=' + encodeURIComponent(conn.pin);
   try { await navigator.clipboard.writeText(link); alert(isDemo()
       ? 'Đã chép link. Lưu ý: đang ở chế độ thử nên người kia sẽ không thấy dữ liệu của bạn.'
+      : pub ? 'Đã chép link. Ai mở cũng xem được; muốn nhập/xoá thì web sẽ hỏi PIN.'
       : 'Đã chép link (kèm sẵn kết nối Sheet và PIN). Gửi riêng cho người kia, mở 1 lần là máy họ nhớ.'); }
   catch { prompt('Chép link này:', link); }
 });

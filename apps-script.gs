@@ -11,6 +11,7 @@ const TELEGRAM_TOKEN   = '';   // vd '7123456789:AAH...'
 const TELEGRAM_CHAT_ID = '';   // có thể để trống: gõ  /ketnoi <PIN>  trong nhóm là bot tự nhớ
 const WEBAPP_URL = '';         // link Apps Script kết thúc bằng /exec (dùng cho hàm caiWebhook)
 const WEB_URL = 'https://helloiamthu.github.io/muc-tieu-1-ty/';
+const PUBLIC_VIEW = true;      // true = ai mở web cũng XEM được (không cần PIN); nhập/xoá/sửa vẫn cần PIN
 const TZ = 'Asia/Ho_Chi_Minh';
 
 function doGet(e)  { return handle_((e && e.parameter) || {}); }
@@ -113,7 +114,13 @@ function guiThuTelegram() {
 /* =================== WEB API =================== */
 
 function handle_(p) {
-  if (String(p.pin || '') !== PIN) return out_({ ok: false, error: 'Sai mã PIN' });
+  const isRead = !p.action || p.action === 'list';
+  if (!(isRead && PUBLIC_VIEW)) {
+    const cache = CacheService.getScriptCache();
+    const bad = Number(cache.get('badpin') || 0);
+    if (bad >= 10) return out_({ ok: false, error: 'Nhập sai PIN quá nhiều lần, thử lại sau 10 phút' });
+    if (String(p.pin || '') !== PIN) { cache.put('badpin', String(bad + 1), 600); return out_({ ok: false, error: 'Sai mã PIN' }); }
+  }
   const ss  = SpreadsheetApp.getActiveSpreadsheet();
   const ent = sheet_(ss, 'GiaoDich', ['id', 'ngay', 'nguoi', 'sotien', 'ghichu', 'taoluc', 'loai']);
   const cfg = sheet_(ss, 'CaiDat', ['khoa', 'giatri']);
