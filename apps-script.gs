@@ -2,10 +2,10 @@
  * Backend cho web "Mục tiêu của Thu và Nam": dán toàn bộ file này vào Apps Script của Google Sheet.
  * Xem HUONG-DAN.md để biết cách cài.
  */
-const PIN = '771511';            // ĐỔI mã này, rồi nhập đúng mã này trong Cài đặt của web
+const PIN = '771511';
 
 // Thông báo Telegram (để trống = không gửi). Cách lấy: xem mục 4 trong HUONG-DAN.md
-const TELEGRAM_TOKEN   = '';   // vd '7123456789:AAH...'
+const TELEGRAM_TOKEN   = '8837852771:AAG0RiG9L219IhVJ-l3ecgwHocto3Gerq5M'; 
 const TELEGRAM_CHAT_ID = '';   // vd '-1001234567890' (nhóm) hoặc '123456789' (cá nhân)
 const WEB_URL = 'https://helloiamthu.github.io/muc-tieu-1-ty/';
 
