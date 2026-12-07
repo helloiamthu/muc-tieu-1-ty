@@ -32,23 +32,54 @@ function kiemTra() {
   Logger.log(kq.ok ? 'OK, có ' + kq.entries.length + ' khoản trong Sheet' : 'Lỗi: ' + kq.error);
 }
 
-/** Chạy SAU khi đã Triển khai phiên bản mới: nối bot với Apps Script để nhập Góp/Chi từ Telegram. */
+/** (Cách phụ) Webhook: bot trả lời tức thì nhưng phải Triển khai phiên bản mới mỗi lần sửa code. Thường dùng batBot là đủ. */
 function caiWebhook() {
   if (!TELEGRAM_TOKEN) { Logger.log('Chưa điền TELEGRAM_TOKEN (nhớ bấm Lưu trước khi Chạy)'); return; }
   const me = tg_('getMe', {});
   if (!me.ok) { Logger.log('TOKEN SAI: ' + me.description + '. Chép lại token từ BotFather.'); return; }
   let url = (WEBAPP_URL || ScriptApp.getService().getUrl() || '').trim();
   if (!/\/exec$/.test(url)) { Logger.log('Chưa có link /exec. Dán link Ứng dụng web (kết thúc bằng /exec) vào WEBAPP_URL, Lưu, rồi chạy lại.'); return; }
+  tatBot();                                                 // webhook và hỏi-mỗi-phút không chạy cùng lúc được
   const r = tg_('setWebhook', { url: url + '?tg=' + encodeURIComponent(PIN), allowed_updates: ['message'], drop_pending_updates: true });
-  tg_('setMyCommands', { commands: [
-    { command: 'gop', description: 'Góp vào, vd /gop 5tr lương' },
-    { command: 'chi', description: 'Chi ra, vd /chi 200k ăn tối' },
-    { command: 'tongket', description: 'Xem tiến độ hiện tại' },
-    { command: 'xoa', description: 'Xoá khoản vừa nhập gần nhất' },
-    { command: 'huongdan', description: 'Cách dùng bot' }
-  ]});
+  setCommands_();
   Logger.log(r.ok ? 'OK, bot @' + me.result.username + ' đã nối với Apps Script. Vào nhóm gõ: /ketnoi ' + PIN
                   : 'Lỗi setWebhook: ' + r.description);
+}
+
+/**
+ * CÁCH KHUYÊN DÙNG: bật bot bằng cách cứ 1 phút hỏi Telegram 1 lần (không cần webhook, không phụ thuộc bản triển khai).
+ * Chạy 1 lần là xong. Bot trả lời chậm tối đa ~1 phút.
+ */
+function batBot() {
+  if (!TELEGRAM_TOKEN) { Logger.log('Chưa điền TELEGRAM_TOKEN (nhớ bấm Lưu trước khi Chạy)'); return; }
+  const me = tg_('getMe', {});
+  if (!me.ok) { Logger.log('TOKEN SAI: ' + me.description + '. Chép lại token từ BotFather.'); return; }
+  tg_('deleteWebhook', {});
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'pollTelegram') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('pollTelegram').timeBased().everyMinutes(1).create();
+  setCommands_();
+  Logger.log('OK, đã bật bot @' + me.result.username + ' (kiểm tra tin mới mỗi phút).');
+  pollTelegram();                                           // xử lý luôn các tin đang chờ
+}
+
+/** Tắt bot (gỡ lịch chạy mỗi phút). */
+function tatBot() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'pollTelegram') ScriptApp.deleteTrigger(t); });
+  Logger.log('Đã tắt bot.');
+}
+
+/** Được gọi tự động mỗi phút; cũng có thể bấm Chạy để xử lý ngay. */
+function pollTelegram() {
+  if (!TELEGRAM_TOKEN) return;
+  const props = PropertiesService.getScriptProperties();
+  const offset = Number(props.getProperty('TG_OFFSET') || 0);
+  const r = tg_('getUpdates', { offset: offset, timeout: 0, allowed_updates: ['message'] });
+  if (!r.ok) { Logger.log('Lỗi getUpdates: ' + r.description); return; }
+  r.result.forEach(u => {
+    props.setProperty('TG_OFFSET', String(u.update_id + 1));   // ghi trước, lỗi cũng không xử lý lặp
+    try { processUpdate_(u); } catch (err) { console.error(err); }
+  });
+  Logger.log('Đã xử lý ' + r.result.length + ' tin mới.');
 }
 
 /** Kiểm tra trạng thái bot nếu nhắn mà không thấy trả lời. */
@@ -56,10 +87,21 @@ function kiemTraBot() {
   const me = tg_('getMe', {});
   if (!me.ok) { Logger.log('TOKEN SAI: ' + me.description); return; }
   const w = tg_('getWebhookInfo', {}).result || {};
-  Logger.log('Bot: @' + me.result.username + ' | đọc được mọi tin trong nhóm: ' + (me.result.can_read_all_group_messages ? 'CÓ' : 'KHÔNG (chỉ đọc lệnh /...)'));
-  Logger.log('Webhook: ' + (w.url ? 'đã cài' : 'CHƯA cài, chạy caiWebhook') + ' | tin đang chờ: ' + (w.pending_update_count || 0) +
-             (w.last_error_message ? ' | lỗi gần nhất: ' + w.last_error_message : ''));
+  const polling = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'pollTelegram');
+  Logger.log('Bot: @' + me.result.username + ' | đọc được mọi tin trong nhóm: ' + (me.result.can_read_all_group_messages ? 'CÓ' : 'KHÔNG (chỉ đọc lệnh /...): BotFather → /setprivacy → Disable, rồi xoá + thêm lại bot vào nhóm'));
+  Logger.log('Chế độ: ' + (polling ? 'hỏi tin mỗi phút (batBot) ✔' : w.url ? 'webhook' : 'CHƯA BẬT, chạy batBot') +
+             (w.url ? ' | webhook lỗi gần nhất: ' + (w.last_error_message || 'không') : ''));
   Logger.log('Nhóm đã kết nối: ' + (chatId_() || 'CHƯA, gõ /ketnoi <PIN> trong nhóm'));
+}
+
+function setCommands_() {
+  tg_('setMyCommands', { commands: [
+    { command: 'gop', description: 'Góp vào, vd /gop 5tr lương' },
+    { command: 'chi', description: 'Chi ra, vd /chi 200k ăn tối' },
+    { command: 'tongket', description: 'Xem tiến độ hiện tại' },
+    { command: 'xoa', description: 'Xoá khoản vừa nhập gần nhất' },
+    { command: 'huongdan', description: 'Cách dùng bot' }
+  ]});
 }
 
 /** Gửi thử 1 tin vào nhóm. */
@@ -116,8 +158,11 @@ function handle_(p) {
 
 function telegramUpdate_(e) {
   if (e.parameter.tg !== PIN) return;                       // không đúng link webhook đã cài
-  const u = JSON.parse(e.postData.contents);
-  // Apps Script trả 302 nên Telegram có thể gửi lại cùng 1 tin → bỏ qua tin đã xử lý
+  processUpdate_(JSON.parse(e.postData.contents));
+}
+
+function processUpdate_(u) {
+  // Telegram có thể gửi lại cùng 1 tin → bỏ qua tin đã xử lý
   const cache = CacheService.getScriptCache(), key = 'tg' + u.update_id;
   if (cache.get(key)) return;
   cache.put(key, '1', 21600);

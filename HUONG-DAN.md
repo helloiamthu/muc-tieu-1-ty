@@ -24,7 +24,7 @@
 ## 3. Cập nhật code Apps Script (khi có bản mới)
 
 1. Chép lại toàn bộ `apps-script.gs` và dán đè code cũ.
-2. **Điền lại PIN, TELEGRAM_TOKEN, WEBAPP_URL**, vì code trên GitHub để trống các giá trị này. Chỉ điền trong Apps Script, **không sửa trên GitHub**.
+2. **Điền lại PIN và TELEGRAM_TOKEN**, vì code trên GitHub để trống các giá trị này. Chỉ điền trong Apps Script, **không sửa trên GitHub**.
 3. Chọn hàm `kiemTra` rồi bấm **Chạy**. Nếu Google xin thêm quyền thì bấm cho phép.
 4. Vào **Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản mới → Triển khai**.
 
@@ -36,10 +36,12 @@
 2. Vẫn trong cuộc trò chuyện với @BotFather, gõ `/setprivacy`, chọn bot của bạn, rồi chọn **Disable**. Bước này cho phép bot đọc tin thường như `+5tr`. Nếu bỏ qua, bot chỉ đọc được các lệnh bắt đầu bằng `/`.
 3. Tạo nhóm Telegram gồm Thu và Nam, rồi **thêm bot vào nhóm**. Nếu bot đã có trong nhóm từ trước bước 2, hãy xoá bot ra rồi thêm lại.
 4. Trong Apps Script:
-   - Điền `PIN`, `TELEGRAM_TOKEN`, và `WEBAPP_URL` (link `/exec`). Để trống `TELEGRAM_CHAT_ID`. Bấm **Lưu**.
-   - Vào **Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản mới → Triển khai**.
-   - Ở ô chọn hàm, chọn **`caiWebhook`** rồi bấm **Chạy**. Nhật ký phải hiện `OK, bot … đã nối với Apps Script`.
-5. Trong nhóm Telegram, gõ `/ketnoi <mã PIN>`, ví dụ `/ketnoi 2468`. Bot trả lời "Đã kết nối nhóm này" là xong.
+   - Điền `PIN` và `TELEGRAM_TOKEN`, rồi bấm **Lưu**.
+   - Ở ô chọn hàm, chọn **`batBot`** rồi bấm **Chạy**, và cho phép khi Google xin quyền. Nhật ký phải hiện `OK, đã bật bot …`.
+   - Bước này không cần triển khai lại. Từ giờ Apps Script tự kiểm tra tin mới mỗi phút.
+5. Trong nhóm Telegram, gõ `/ketnoi <mã PIN>`. **Chờ tối đa 1 phút**, bot sẽ trả lời "Đã kết nối nhóm này". Muốn bot trả lời ngay thì bấm Chạy hàm `pollTelegram`.
+
+> Cách phụ: hàm `caiWebhook` cho bot trả lời tức thì, nhưng phải điền `WEBAPP_URL` và triển khai phiên bản mới mỗi lần sửa code. Nếu không cần trả lời tức thì, dùng `batBot` cho đơn giản.
 
 **Cách dùng trong nhóm:**
 
@@ -57,7 +59,7 @@
 - Bot tự nhận ra ai đang nhắn nếu tên Telegram có chữ "Thu" hoặc "Nam". Nếu nhận sai, mở hàm `ganNguoi`, điền ID Telegram của từng người vào rồi bấm Chạy.
 - Mỗi khi có người thêm hoặc xoá khoản, dù trên web hay trong bot, nhóm đều nhận tin báo kèm tổng tiền và ngày dự kiến đạt mục tiêu.
 
-**Bot không trả lời?** Chạy hàm **`kiemTraBot`** rồi xem nhật ký. Nhật ký cho biết token đúng chưa, đã cài webhook chưa, bot có đọc được tin thường không, và nhóm đã kết nối chưa.
+**Bot không trả lời?** Chạy hàm **`kiemTraBot`** rồi xem nhật ký. Nhật ký cho biết token đúng chưa, bot đã bật chưa, bot có đọc được tin thường không, và nhóm đã kết nối chưa.
 
 > Messenger không làm được kiểu này: muốn bot gửi tin trên Messenger thì phải có Trang Facebook và app được Meta duyệt.
 
