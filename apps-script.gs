@@ -37,12 +37,13 @@ function caiWebhook() {
   if (!TELEGRAM_TOKEN) { Logger.log('Chưa điền TELEGRAM_TOKEN (nhớ bấm Lưu trước khi Chạy)'); return; }
   const me = tg_('getMe', {});
   if (!me.ok) { Logger.log('TOKEN SAI: ' + me.description + '. Chép lại token từ BotFather.'); return; }
-  let url = (WEBAPP_URL || ScriptApp.getService().getUrl() || '').trim();
+  let url = (WEBAPP_URL || '').trim();
   if (!/\/exec$/.test(url)) { Logger.log('Chưa có link /exec. Dán link Ứng dụng web (kết thúc bằng /exec) vào WEBAPP_URL, Lưu, rồi chạy lại.'); return; }
   tatBot();                                                 // webhook và hỏi-mỗi-phút không chạy cùng lúc được
   const r = tg_('setWebhook', { url: url + '?tg=' + encodeURIComponent(PIN), allowed_updates: ['message'], drop_pending_updates: true });
   setCommands_();
-  Logger.log(r.ok ? 'OK, bot @' + me.result.username + ' đã nối với Apps Script. Vào nhóm gõ: /ketnoi ' + PIN
+  Logger.log(r.ok ? 'OK, bot @' + me.result.username + ' đã chuyển sang webhook (trả lời ngay). Vào nhóm gõ /tongket để thử.\n' +
+                    'Nếu bot im lặng: xem mục "Lần thực thi" có dòng doPost không. Muốn quay lại cách cũ: chạy batBot.'
                   : 'Lỗi setWebhook: ' + r.description);
 }
 
@@ -157,8 +158,11 @@ function handle_(p) {
 /* =================== NHẬN TIN TỪ TELEGRAM =================== */
 
 function telegramUpdate_(e) {
-  if (e.parameter.tg !== PIN) return;                       // không đúng link webhook đã cài
-  processUpdate_(JSON.parse(e.postData.contents));
+  if (e.parameter.tg !== PIN) { console.log('Webhook: PIN trong link khác PIN hiện tại → chạy lại caiWebhook'); return; }
+  if (!TELEGRAM_TOKEN) { console.log('Webhook: bản triển khai này chưa có TELEGRAM_TOKEN → điền token, Lưu, Triển khai phiên bản mới'); return; }
+  const u = JSON.parse(e.postData.contents);
+  console.log('Webhook nhận: ' + ((u.message && u.message.text) || '(không có chữ)'));
+  processUpdate_(u);
 }
 
 function processUpdate_(u) {
