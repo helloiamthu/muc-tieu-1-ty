@@ -176,10 +176,15 @@ function telegramUpdate_(e) {
 }
 
 function processUpdate_(u) {
-  // Telegram có thể gửi lại cùng 1 tin → bỏ qua tin đã xử lý
-  const cache = CacheService.getScriptCache(), key = 'tg' + u.update_id;
-  if (cache.get(key)) return;
-  cache.put(key, '1', 21600);
+  // Telegram có thể gửi lại cùng 1 tin (webhook Apps Script trả 302 nên Telegram gửi lại mãi)
+  // → nhớ VĨNH VIỄN số tin lớn nhất đã xử lý, tin cũ hơn bỏ qua (không dùng cache 6 tiếng nữa)
+  const props = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (u.update_id <= Number(props.getProperty('TG_DONE') || 0)) return;
+    props.setProperty('TG_DONE', String(u.update_id));
+  } finally { lock.releaseLock(); }
   const m = u.message;
   if (!m || !m.text) return;
   const chat = String(m.chat.id);
